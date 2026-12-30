@@ -3,6 +3,8 @@
 A React dashboard for bundle stats files. It shows which chunks, packages and modules take up space in your build.
 Files are parsed in the browser and never uploaded.
 
+Feedback: [talha5189s@gmail.com](mailto:talha5189s@gmail.com?subject=Build%20Analyser%20feedback)
+
 ```bash
 npm install
 npm run dev      # http://localhost:5173 — drop a stats JSON, or click "Sample"
@@ -48,6 +50,18 @@ Generic shape — each chunk can omit `modules`, and `splits` may also be a map 
 - **Chunks table**: sortable, flags chunks over a size budget (244 KiB by default, webpack's warning threshold); click a row to filter every panel to that chunk
 - **Duplicate packages**: the same package bundled from more than one `node_modules` location
 - **Largest modules / Packages**: searchable, ranked tables
+
+## Deploy
+
+`npm run deploy` builds the site and publishes it to the `gh-pages` branch, served at
+<https://mohammedtalhas.github.io/buildanalyser/>.
+
+## Analytics
+
+Production builds can use Google Analytics 4. Set the Measurement ID as `VITE_GA_ID` in `.env.production`; leave it empty
+to turn analytics off. It loads only after a visitor accepts, and never receives file names, contents or `?file=` URLs.
+
+Events: `report_loaded`, `report_failed`, `theme_changed`, `feedback_clicked`.
 
 ## Layout
 

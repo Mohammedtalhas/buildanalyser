@@ -10,6 +10,9 @@ import { Composition, Kpis } from './components/Summary';
 import { Duplicates, Packages, TopModules } from './components/ModuleTables';
 import { EmptyState } from './components/EmptyState';
 import { ThemeToggle } from './components/ThemeToggle';
+import { Footer } from './components/Footer';
+import { ConsentBanner } from './components/ConsentBanner';
+import { analyticsEnabled, readConsent, saveConsent, startAnalytics, track, type Consent } from './lib/analytics';
 
 const FORMAT_LABEL: Record<Bundle['format'], string> = {
   webpack: 'webpack stats',
@@ -21,6 +24,7 @@ const FORMAT_LABEL: Record<Bundle['format'], string> = {
   generic: 'generic chunks JSON',
 };
 
+type Source = 'file' | 'sample' | 'url';
 type Theme = 'system' | 'light' | 'dark';
 const THEME_KEY = 'buildanalyser.theme';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -44,6 +48,7 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia(DARK_QUERY).matches);
+  const [consent, setConsent] = useState<Consent>(readConsent);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -57,6 +62,18 @@ export default function App() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    if (consent === 'granted') startAnalytics();
+  }, [consent]);
+
+  const chooseConsent = (choice: 'granted' | 'denied') => {
+    saveConsent(choice);
+    // A running tracker can't be unloaded, so withdrawing consent needs a fresh page.
+    if (consent === 'granted' && choice === 'denied') window.location.reload();
+    else setConsent(choice);
+  };
+  const [showConsent, setShowConsent] = useState(consent === null);
+
   // Follow the OS theme until the user picks one.
   useEffect(() => {
     const mq = window.matchMedia(DARK_QUERY);
@@ -65,7 +82,7 @@ export default function App() {
     return () => mq.removeEventListener('change', update);
   }, []);
 
-  const load = useCallback((raw: unknown, name: string) => {
+  const load = useCallback((raw: unknown, name: string, source: Source) => {
     try {
       const b = parseBundle(raw);
       setBundle(b);
@@ -73,7 +90,9 @@ export default function App() {
       setSelected(null);
       setQuery('');
       setError(null);
+      track('report_loaded', { source, format: b.format });
     } catch (e) {
+      track('report_failed', { source, reason: 'unsupported' });
       setError(e instanceof ParseError ? e.message : `Could not read ${name}: ${(e as Error).message}`);
     }
   }, []);
@@ -81,8 +100,9 @@ export default function App() {
   const readFile = useCallback(
     async (file: File) => {
       try {
-        load(JSON.parse(await file.text()), file.name);
+        load(JSON.parse(await file.text()), file.name, 'file');
       } catch (e) {
+        track('report_failed', { source: 'file', reason: 'invalid_json' });
         setError(`${file.name} is not valid JSON: ${(e as Error).message}`);
       }
     },
@@ -100,8 +120,12 @@ export default function App() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
-      .then((json) => !cancelled && load(json, name))
-      .catch((e) => !cancelled && setError(`Could not fetch ${url}: ${(e as Error).message}`));
+      .then((json) => !cancelled && load(json, name, 'url'))
+      .catch((e) => {
+        if (cancelled) return;
+        track('report_failed', { source: 'url', reason: 'fetch' });
+        setError(`Could not fetch ${url}: ${(e as Error).message}`);
+      });
     return () => {
       cancelled = true;
     };
@@ -164,6 +188,11 @@ export default function App() {
   );
 
   const dark = theme === 'system' ? systemDark : theme === 'dark';
+  const toggleTheme = () => {
+    const next = dark ? 'light' : 'dark';
+    setTheme(next);
+    track('theme_changed', { theme: next });
+  };
   const selectedName = selected ? chunkNames.get(selected) : null;
 
   return (
@@ -182,10 +211,10 @@ export default function App() {
           <button type="button" className="btn" onClick={() => inputRef.current?.click()}>
             Open file…
           </button>
-          <button type="button" className="btn" onClick={() => load(sampleStats, 'sample-stats.json')}>
+          <button type="button" className="btn" onClick={() => load(sampleStats, 'sample-stats.json', 'sample')}>
             Sample
           </button>
-          <ThemeToggle dark={dark} onToggle={() => setTheme(dark ? 'light' : 'dark')} />
+          <ThemeToggle dark={dark} onToggle={toggleTheme} />
         </div>
         <input
           ref={inputRef}
@@ -210,7 +239,7 @@ export default function App() {
       )}
 
       {!bundle ? (
-        <EmptyState onPick={() => inputRef.current?.click()} onSample={() => load(sampleStats, 'sample-stats.json')} />
+        <EmptyState onPick={() => inputRef.current?.click()} onSample={() => load(sampleStats, 'sample-stats.json', 'sample')} />
       ) : (
         <main className="dashboard">
           {bundle.warnings.map((w) => (
@@ -327,6 +356,17 @@ export default function App() {
             </p>
           )}
         </main>
+      )}
+
+      <Footer onPrivacy={analyticsEnabled ? () => setShowConsent(true) : undefined} />
+
+      {analyticsEnabled && showConsent && (
+        <ConsentBanner
+          onChoose={(choice) => {
+            setShowConsent(false);
+            chooseConsent(choice);
+          }}
+        />
       )}
 
       {dragging && (
