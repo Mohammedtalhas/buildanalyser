@@ -50,10 +50,13 @@ export function saveConsent(consent: 'granted' | 'denied') {
 export function startAnalytics() {
   if (!analyticsEnabled || started) return;
   started = true;
+  // `?file=` can hold a private URL. gtag reports the address bar even when `page_location` is overridden,
+  // so the query has to be gone before it loads.
+  if (window.location.search || window.location.hash) {
+    window.history.replaceState(null, '', window.location.pathname);
+  }
   gtag('js', new Date());
   gtag('config', GA_ID, {
-    // Drops the query string: `?file=` can hold a private URL.
-    page_location: window.location.origin + window.location.pathname,
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
   });

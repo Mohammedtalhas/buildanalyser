@@ -24,6 +24,9 @@ const FORMAT_LABEL: Record<Bundle['format'], string> = {
   generic: 'generic chunks JSON',
 };
 
+// Read once at startup, because starting analytics clears the query string.
+const INITIAL_FILE = new URLSearchParams(window.location.search).get('file');
+
 type Source = 'file' | 'sample' | 'url';
 type Theme = 'system' | 'light' | 'dark';
 const THEME_KEY = 'buildanalyser.theme';
@@ -111,7 +114,7 @@ export default function App() {
 
   // `?file=<url>` loads a stats file on start, e.g. `?file=/stats.json` for a file in the project root.
   useEffect(() => {
-    const url = new URLSearchParams(window.location.search).get('file');
+    const url = INITIAL_FILE;
     if (!url) return;
     const name = url.split('/').pop() || url;
     let cancelled = false;
