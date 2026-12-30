@@ -61,7 +61,12 @@ Generic shape — each chunk can omit `modules`, and `splits` may also be a map 
 Production builds can use Google Analytics 4. Set the Measurement ID as `VITE_GA_ID` in `.env.production`; leave it empty
 to turn analytics off. It loads only after a visitor accepts, and never receives file names, contents or `?file=` URLs.
 
-Events: `report_loaded`, `report_failed`, `theme_changed`, `feedback_clicked`.
+Events: `report_loaded`, `report_failed`, `comparison_file_loaded`, `theme_changed`, `feedback_clicked`.
+
+## Compare two builds
+
+Open **Compare** and add an older and a newer report from the same tool. It shows the change in total size and what grew,
+shrank, was added or was removed, by package, file and chunk. Chunks are matched even when their build hash changes.
 
 ## Layout
 

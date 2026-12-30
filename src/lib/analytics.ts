@@ -12,6 +12,7 @@ export const analyticsEnabled = import.meta.env.PROD && /^G-[A-Z0-9]+$/.test(GA_
 interface Events {
   report_loaded: { source: 'file' | 'sample' | 'url'; format: string };
   report_failed: { source: 'file' | 'sample' | 'url'; reason: 'invalid_json' | 'unsupported' | 'fetch' };
+  comparison_file_loaded: { slot: 'before' | 'after'; format: string };
   theme_changed: { theme: 'light' | 'dark' };
   feedback_clicked: Record<string, never>;
 }

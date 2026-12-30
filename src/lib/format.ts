@@ -17,3 +17,14 @@ export function fmtPct(part: number, whole: number): string {
   const p = (part / whole) * 100;
   return `${p < 1 && p > 0 ? p.toFixed(1) : Math.round(p)}%`;
 }
+
+/** Signed size with a real minus sign: `+1.2 MiB`, `−340 KiB`. */
+export function fmtDelta(n: number): string {
+  return n === 0 ? 'No change' : `${n > 0 ? '+' : '−'}${fmtBytes(Math.abs(n))}`;
+}
+
+export function fmtPctChange(before: number, after: number): string {
+  if (!before) return 'new';
+  const p = ((after - before) / before) * 100;
+  return `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(1)}%`;
+}

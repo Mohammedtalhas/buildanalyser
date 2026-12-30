@@ -10,6 +10,8 @@ import { Composition, Kpis } from './components/Summary';
 import { Duplicates, Packages, TopModules } from './components/ModuleTables';
 import { EmptyState } from './components/EmptyState';
 import { ThemeToggle } from './components/ThemeToggle';
+import { CompareView, type Reports, type Slot } from './components/CompareView';
+import { sampleComparison } from './lib/sampleCompare';
 import { Footer } from './components/Footer';
 import { ConsentBanner } from './components/ConsentBanner';
 import { analyticsEnabled, readConsent, saveConsent, startAnalytics, track, type Consent } from './lib/analytics';
@@ -48,6 +50,8 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [budgetKib, setBudgetKib] = useState(244);
+  const [mode, setMode] = useState<'analyse' | 'compare'>('analyse');
+  const [reports, setReports] = useState<Reports>({ before: null, after: null });
   const [dragging, setDragging] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia(DARK_QUERY).matches);
@@ -112,6 +116,28 @@ export default function App() {
     [load],
   );
 
+  const readReport = useCallback(async (slot: Slot, file: File) => {
+    try {
+      const next = { name: file.name, bundle: parseBundle(JSON.parse(await file.text())) };
+      setReports((r) => ({ ...r, [slot]: next }));
+      setError(null);
+      track('comparison_file_loaded', { slot, format: next.bundle.format });
+    } catch (e) {
+      setError(e instanceof ParseError ? `${file.name}: ${e.message}` : `${file.name} is not valid JSON: ${(e as Error).message}`);
+    }
+  }, []);
+
+  const openCompare = () => {
+    // Carry over the report being viewed, so only the older one is left to add.
+    if (bundle && !reports.before && !reports.after) setReports({ before: null, after: { name: fileName, bundle } });
+    setMode('compare');
+  };
+
+  const compareSample = () => {
+    const { before, after } = sampleComparison();
+    setReports({ before: { name: 'Sample v1', bundle: before }, after: { name: 'Sample v2', bundle: after } });
+  };
+
   // `?file=<url>` loads a stats file on start, e.g. `?file=/stats.json` for a file in the project root.
   useEffect(() => {
     const url = INITIAL_FILE;
@@ -152,8 +178,17 @@ export default function App() {
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      const file = e.dataTransfer?.files[0];
-      if (file) readFile(file);
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (!files.length) return;
+      if (mode === 'analyse') {
+        readFile(files[0]);
+      } else if (files.length > 1) {
+        readReport('before', files[0]);
+        readReport('after', files[1]);
+      } else {
+        const over = (e.target as Element | null)?.closest?.<HTMLElement>('[data-slot]')?.dataset.slot as Slot | undefined;
+        readReport(over ?? (reports.before ? 'after' : 'before'), files[0]);
+      }
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragleave', leave);
@@ -165,7 +200,7 @@ export default function App() {
       window.removeEventListener('dragover', over);
       window.removeEventListener('drop', drop);
     };
-  }, [readFile]);
+  }, [readFile, readReport, mode, reports.before]);
 
   const chunks = useMemo(() => bundle?.chunks ?? [], [bundle]);
   const colors = useMemo(() => chunkColors(chunks), [chunks]);
@@ -204,17 +239,31 @@ export default function App() {
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
           <h1>Build Analyser</h1>
-          {bundle && (
+          <div className="tabs" role="group" aria-label="Mode">
+            <button type="button" aria-pressed={mode === 'analyse'} onClick={() => setMode('analyse')}>
+              Analyse
+            </button>
+            <button type="button" aria-pressed={mode === 'compare'} onClick={openCompare}>
+              Compare
+            </button>
+          </div>
+          {bundle && mode === 'analyse' && (
             <span className="muted file-meta">
               <span className="mono">{fileName}</span> · {FORMAT_LABEL[bundle.format]}
             </span>
           )}
         </div>
         <div className="row">
-          <button type="button" className="btn" onClick={() => inputRef.current?.click()}>
-            Open file…
-          </button>
-          <button type="button" className="btn" onClick={() => load(sampleStats, 'sample-stats.json', 'sample')}>
+          {mode === 'analyse' && (
+            <button type="button" className="btn" onClick={() => inputRef.current?.click()}>
+              Open file…
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => (mode === 'compare' ? compareSample() : load(sampleStats, 'sample-stats.json', 'sample'))}
+          >
             Sample
           </button>
           <ThemeToggle dark={dark} onToggle={toggleTheme} />
@@ -241,7 +290,14 @@ export default function App() {
         </div>
       )}
 
-      {!bundle ? (
+      {mode === 'compare' ? (
+        <CompareView
+          reports={reports}
+          onFile={readReport}
+          onSwap={() => setReports((r) => ({ before: r.after, after: r.before }))}
+          onSample={compareSample}
+        />
+      ) : !bundle ? (
         <EmptyState onPick={() => inputRef.current?.click()} onSample={() => load(sampleStats, 'sample-stats.json', 'sample')} />
       ) : (
         <main className="dashboard">
@@ -374,7 +430,7 @@ export default function App() {
 
       {dragging && (
         <div className="drop-overlay">
-          <div>Drop JSON to analyse</div>
+          <div>{mode === 'compare' ? 'Drop one or two reports to compare' : 'Drop JSON to analyse'}</div>
         </div>
       )}
     </div>
