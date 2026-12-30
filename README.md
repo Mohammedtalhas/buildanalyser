@@ -71,3 +71,7 @@ src/lib/analyze.ts   module/package aggregation, duplicate detection, chunk colo
 src/lib/tree.ts      treemap hierarchy (node_modules packages are kept as one node)
 src/components/      Treemap (d3-hierarchy + SVG), tables, KPI tiles
 ```
+
+## Licence
+
+[MIT](LICENSE)
